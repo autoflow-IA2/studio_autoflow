@@ -3,9 +3,8 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, router, protectedProcedure } from "./_core/trpc";
 import { z } from "zod";
-import { generateImage } from "./_core/imageGeneration";
-import { deductCredits, getOrCreateCredits, saveImage, getUserImages, getOrCreateSubscription } from "./db";
-import { TRPCError } from "@trpc/server";
+import { generateImageWithGemini, editImageWithGemini } from "./services/geminiService";
+import { getOrCreateCredits, deductCredits, saveImage, getOrCreateSubscription, getUserImages } from "./db";
 
 export const appRouter = router({
   system: systemRouter,
@@ -20,36 +19,23 @@ export const appRouter = router({
     }),
   }),
 
-  // Image generation and editing
   image: router({
     generate: protectedProcedure
-      .input(
-        z.object({
-          prompt: z.string().min(1).max(1000),
-        })
-      )
+      .input(z.object({ prompt: z.string() }))
       .mutation(async ({ ctx, input }) => {
-        // Check subscription and credits
-        const subscription = await getOrCreateSubscription(ctx.user.id);
+        // Verificar creditos
         const userCredits = await getOrCreateCredits(ctx.user.id);
-
-        // Check if user has credits
         if (userCredits.balance < 1) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: "Insufficient credits. Please upgrade your plan.",
-          });
+          throw new Error("Creditos insuficientes para gerar imagem");
         }
 
-        // Generate image using Gemini API
-        const { url: imageUrl } = await generateImage({
-          prompt: input.prompt,
-        });
+        // Gerar imagem com Gemini
+        const imageUrl = await generateImageWithGemini(input.prompt);
 
-        // Deduct credits
+        // Descontar creditos
         await deductCredits(ctx.user.id, 1);
 
-        // Save image to database
+        // Salvar imagem no banco de dados
         await saveImage({
           userId: ctx.user.id,
           prompt: input.prompt,
@@ -67,36 +53,27 @@ export const appRouter = router({
     edit: protectedProcedure
       .input(
         z.object({
-          prompt: z.string().min(1).max(1000),
-          originalImageUrl: z.string().url(),
+          originalImageUrl: z.string(),
+          prompt: z.string(),
         })
       )
       .mutation(async ({ ctx, input }) => {
-        // Check credits
+        // Verificar creditos
         const userCredits = await getOrCreateCredits(ctx.user.id);
-
         if (userCredits.balance < 1) {
-          throw new TRPCError({
-            code: "FORBIDDEN",
-            message: "Insufficient credits. Please upgrade your plan.",
-          });
+          throw new Error("Creditos insuficientes para editar imagem");
         }
 
-        // Edit image using Gemini API
-        const { url: imageUrl } = await generateImage({
-          prompt: input.prompt,
-          originalImages: [
-            {
-              url: input.originalImageUrl,
-              mimeType: "image/jpeg",
-            },
-          ],
-        });
+        // Editar imagem com Gemini
+        const imageUrl = await editImageWithGemini(
+          input.originalImageUrl,
+          input.prompt
+        );
 
-        // Deduct credits
+        // Descontar creditos
         await deductCredits(ctx.user.id, 1);
 
-        // Save edited image to database
+        // Salvar imagem editada no banco de dados
         await saveImage({
           userId: ctx.user.id,
           prompt: input.prompt,
@@ -120,23 +97,19 @@ export const appRouter = router({
         })
       )
       .query(async ({ ctx, input }) => {
-        return getUserImages(ctx.user.id, input.limit, input.offset);
+        return await getUserImages(ctx.user.id, input.limit, input.offset);
       }),
   }),
 
-  // Credits management
   credits: router({
     getBalance: protectedProcedure.query(async ({ ctx }) => {
-      const userCredits = await getOrCreateCredits(ctx.user.id);
-      return userCredits;
+      return await getOrCreateCredits(ctx.user.id);
     }),
   }),
 
-  // Subscription management
   subscription: router({
     getCurrent: protectedProcedure.query(async ({ ctx }) => {
-      const subscription = await getOrCreateSubscription(ctx.user.id);
-      return subscription;
+      return await getOrCreateSubscription(ctx.user.id);
     }),
   }),
 });

@@ -10,7 +10,13 @@
 - [x] Criar página de Geração de Imagens (Text-to-Image) - MVP
 - [x] Criar página Home com landing page e planos
 - [x] Criar página de Histórico de Imagens
-- [ ] Integração com a API Gemini
+
+## Fase 2: Integração com Gemini API
+- [x] Instalar biblioteca @google/generative-ai
+- [x] Criar serviço de geração de imagens com Gemini
+- [x] Criar serviço de edição de imagens com Gemini
+- [x] Integrar Gemini nas procedures tRPC
+- [x] Adicionar variável de ambiente GEMINI_API_KEY
 
 ## Fase 2: Monetização e Créditos
 - [ ] Integração com Stripe (Stripe Billing)

@@ -1,0 +1,9 @@
+{
+  "query": "DROP TABLE IF EXISTS images; DROP TABLE IF EXISTS credits; DROP TABLE IF EXISTS subscriptions; DROP TABLE IF EXISTS users;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway02.us-east-1.prod.aws.tidbcloud.com --port 4000 --user 45msYT7WTTdoZ1r.root --database KLsisDc58qaEFXpTyy4qJW --execute DROP TABLE IF EXISTS images; DROP TABLE IF EXISTS credits; DROP TABLE IF EXISTS subscriptions; DROP TABLE IF EXISTS users;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1976
+}

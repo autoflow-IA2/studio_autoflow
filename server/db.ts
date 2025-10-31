@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import { InsertUser, users, subscriptions, credits, images, InsertImage, InsertSubscription, InsertCredit } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -89,4 +89,148 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+/**
+ * Get or create user subscription
+ */
+export async function getOrCreateSubscription(userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const existing = await db
+    .select()
+    .from(subscriptions)
+    .where(eq(subscriptions.userId, userId))
+    .limit(1);
+
+  if (existing.length > 0) {
+    return existing[0];
+  }
+
+  // Create default free subscription
+  const newSub: InsertSubscription = {
+    userId,
+    plan: "free",
+    status: "active",
+  };
+
+  await db.insert(subscriptions).values(newSub);
+  const result = await db
+    .select()
+    .from(subscriptions)
+    .where(eq(subscriptions.userId, userId))
+    .limit(1);
+
+  return result[0];
+}
+
+/**
+ * Get or create user credits
+ */
+export async function getOrCreateCredits(userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const existing = await db
+    .select()
+    .from(credits)
+    .where(eq(credits.userId, userId))
+    .limit(1);
+
+  if (existing.length > 0) {
+    return existing[0];
+  }
+
+  // Create default credits (free plan gets 0 credits)
+  const newCredits: InsertCredit = {
+    userId,
+    balance: 0,
+    totalUsed: 0,
+  };
+
+  await db.insert(credits).values(newCredits);
+  const result = await db
+    .select()
+    .from(credits)
+    .where(eq(credits.userId, userId))
+    .limit(1);
+
+  return result[0];
+}
+
+/**
+ * Deduct credits from user
+ */
+export async function deductCredits(userId: number, amount: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const userCredits = await getOrCreateCredits(userId);
+  if (userCredits.balance < amount) {
+    throw new Error("Insufficient credits");
+  }
+
+  await db
+    .update(credits)
+    .set({
+      balance: userCredits.balance - amount,
+      totalUsed: userCredits.totalUsed + amount,
+    })
+    .where(eq(credits.userId, userId));
+}
+
+/**
+ * Add credits to user
+ */
+export async function addCredits(userId: number, amount: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const userCredits = await getOrCreateCredits(userId);
+
+  await db
+    .update(credits)
+    .set({
+      balance: userCredits.balance + amount,
+    })
+    .where(eq(credits.userId, userId));
+}
+
+/**
+ * Save generated/edited image
+ */
+export async function saveImage(image: InsertImage) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.insert(images).values(image);
+  return result;
+}
+
+/**
+ * Get user images
+ */
+export async function getUserImages(userId: number, limit: number = 20, offset: number = 0) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  return db
+    .select()
+    .from(images)
+    .where(eq(images.userId, userId))
+    .orderBy((t) => t.createdAt)
+    .limit(limit)
+    .offset(offset);
+}
+
+/**
+ * Update subscription
+ */
+export async function updateSubscription(userId: number, updates: Partial<InsertSubscription>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .update(subscriptions)
+    .set(updates)
+    .where(eq(subscriptions.userId, userId));
+}
